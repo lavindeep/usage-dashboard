@@ -647,8 +647,8 @@ private struct ProviderSettingsSection: View {
 
     private func widgetsChanged() {
         revision += 1
-        WidgetCenter.shared.reloadTimelines(ofKind: "ProviderUsage")
-        WidgetCenter.shared.reloadTimelines(ofKind: "AllUsage")
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.provider)
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.all)
     }
 }
 

@@ -2,6 +2,11 @@ import Foundation
 
 private let appGroupID = "MB8HR3YU7C.UsageDashboard"
 
+enum WidgetKind {
+    static let provider = "ProviderUsage.v2"
+    static let all = "AllUsage.v2"
+}
+
 enum ProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
     case claude, codex, cursor
 

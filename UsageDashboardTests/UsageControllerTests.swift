@@ -129,14 +129,16 @@ struct UsageControllerTests {
         #expect(reloads.kinds.isEmpty)
 
         for expectedKinds in [
-            ["ProviderUsage", "AllUsage"],
-            ["ProviderUsage", "AllUsage", "ProviderUsage", "AllUsage"],
-            ["ProviderUsage", "AllUsage", "ProviderUsage", "AllUsage"],
-            ["ProviderUsage", "AllUsage", "ProviderUsage", "AllUsage", "ProviderUsage", "AllUsage"],
-            ["ProviderUsage", "AllUsage", "ProviderUsage", "AllUsage", "ProviderUsage", "AllUsage",
-             "ProviderUsage", "AllUsage"],
-            ["ProviderUsage", "AllUsage", "ProviderUsage", "AllUsage", "ProviderUsage", "AllUsage",
-             "ProviderUsage", "AllUsage", "ProviderUsage", "AllUsage"]
+            ["ProviderUsage.v2", "AllUsage.v2"],
+            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2"],
+            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2"],
+            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2",
+             "ProviderUsage.v2", "AllUsage.v2"],
+            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2",
+             "ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2"],
+            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2",
+             "ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2",
+             "ProviderUsage.v2", "AllUsage.v2"]
         ] {
             await controller.refresh()
             #expect(reloads.kinds == expectedKinds)
@@ -144,6 +146,20 @@ struct UsageControllerTests {
         #expect(controller.snapshot.providers[0].status == .ready)
         #expect(controller.snapshot.providers[0].staleSince == nil)
         #expect(try store.load() == controller.snapshot)
+    }
+
+    @Test
+    func widgetMigrationReloadsOnlyOnceForCurrentSchema() throws {
+        let suite = "UsageControllerTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var reloadCount = 0
+
+        WidgetMigration.run(defaults: defaults) { reloadCount += 1 }
+        WidgetMigration.run(defaults: defaults) { reloadCount += 1 }
+
+        #expect(reloadCount == 1)
+        #expect(defaults.integer(forKey: WidgetMigration.storageKey) == WidgetMigration.currentVersion)
     }
 
     @Test

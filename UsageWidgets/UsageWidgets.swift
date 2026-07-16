@@ -442,7 +442,7 @@ private struct QuietSkeleton: View {
 }
 
 private struct ProviderUsageWidget: Widget {
-    let kind = "ProviderUsage"
+    let kind = WidgetKind.provider
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: ProviderConfigurationIntent.self, provider: ProviderTimelineProvider()) {
@@ -456,7 +456,7 @@ private struct ProviderUsageWidget: Widget {
 }
 
 private struct AllUsageWidget: Widget {
-    let kind = "AllUsage"
+    let kind = WidgetKind.all
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: AllTimelineProvider()) {

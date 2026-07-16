@@ -5,6 +5,18 @@ import Observation
 import WidgetKit
 
 @MainActor
+enum WidgetMigration {
+    static let currentVersion = 2
+    static let storageKey = "widgetSchemaVersion"
+
+    static func run(defaults: UserDefaults = .standard, reload: () -> Void) {
+        guard defaults.integer(forKey: storageKey) < currentVersion else { return }
+        reload()
+        defaults.set(currentVersion, forKey: storageKey)
+    }
+}
+
+@MainActor
 @Observable
 final class UsageController {
     typealias Fetch = @Sendable (Date) async throws -> ProviderUsage
@@ -49,6 +61,7 @@ final class UsageController {
         self.reload = { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
         self.shutdown = { await codex.close() }
         self.codexUpdates = codex.updates
+        WidgetMigration.run { WidgetCenter.shared.reloadAllTimelines() }
     }
 
     internal init(
@@ -204,8 +217,8 @@ final class UsageController {
         snapshot = next
 
         guard let store, let changed = try? store.save(next), changed else { return }
-        reload("ProviderUsage")
-        reload("AllUsage")
+        reload(WidgetKind.provider)
+        reload(WidgetKind.all)
     }
 
     private nonisolated static func fetch(
