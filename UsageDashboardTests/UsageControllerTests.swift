@@ -163,6 +163,58 @@ struct UsageControllerTests {
     }
 
     @Test
+    func refreshRecordsTheProviderWhoseMainLimitDecreased() async throws {
+        let suite = "UsageControllerTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UsagePreferences(defaults: defaults)
+        let initial = UsageSnapshot(updatedAt: base, providers: [
+            usage(.claude, at: base, remaining: 70),
+            usage(.codex, at: base, remaining: 80),
+            usage(.cursor, at: base, limits: [])
+        ])
+        let controller = makeController(
+            initial: initial,
+            preferences: preferences,
+            claude: { date in Self.makeUsage(.claude, at: date, remaining: 60) },
+            codex: { date in Self.makeUsage(.codex, at: date, remaining: 80) }
+        )
+
+        await controller.refresh()
+
+        #expect(preferences.lastActiveProvider == .claude)
+    }
+
+    @Test
+    func refreshReturnsDisconnectedManualChoiceToAutomaticAndReloadsProvider() async throws {
+        let suite = "UsageControllerTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UsagePreferences(defaults: defaults)
+        preferences.setProviderWidgetMode(.codex)
+        let initial = UsageSnapshot(updatedAt: base, providers: [
+            usage(.claude, at: base),
+            state(.codex, .signedOut),
+            usage(.cursor, at: base, limits: [])
+        ])
+        let reloads = ReloadProbe()
+        let controller = makeController(
+            initial: initial,
+            preferences: preferences,
+            claude: { date in Self.makeUsage(.claude, at: date) },
+            codex: { _ in ProviderUsage(
+                id: .codex, plan: nil, status: .signedOut, limits: [], updatedAt: nil, staleSince: nil
+            ) },
+            reload: { reloads.record($0) }
+        )
+
+        await controller.refresh()
+
+        #expect(preferences.providerWidgetMode == .automatic)
+        #expect(reloads.kinds == [WidgetKind.provider])
+    }
+
+    @Test
     func coalescesManualFollowUpDuringAutomaticAndIgnoresManualDuringFollowUp() async {
         let gate = GenerationGate()
         let controller = makeController(
@@ -301,6 +353,7 @@ struct UsageControllerTests {
     private func makeController(
         initial: UsageSnapshot? = nil,
         store: UsageStore? = nil,
+        preferences: UsagePreferences? = nil,
         clock: @escaping @MainActor @Sendable () -> Date = { Date(timeIntervalSince1970: 1_900_000_000) },
         claude: @escaping @Sendable (Date) async throws -> ProviderUsage = { date in
             Self.makeUsage(.claude, at: date)
@@ -317,6 +370,7 @@ struct UsageControllerTests {
         UsageController(
             initialSnapshot: initial ?? UsageSnapshot(updatedAt: base, providers: []),
             store: store,
+            preferences: preferences,
             clock: clock,
             claudeFetch: claude,
             codexFetch: codex,

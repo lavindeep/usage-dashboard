@@ -515,6 +515,7 @@ private struct SetupProviderRow: View {
 private struct SettingsView: View {
     let controller: UsageController
     @Binding var appearance: AppAppearance
+    @State private var preferenceRevision = 0
     let goBack: () -> Void
 
     var body: some View {
@@ -548,6 +549,19 @@ private struct SettingsView: View {
                     .pickerStyle(.segmented)
                 }
 
+                Section("Widgets") {
+                    Picker("Provider Usage", selection: providerWidgetMode) {
+                        ForEach(providerWidgetModes) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .id(preferenceRevision)
+
+                    Text("Automatic follows the connected provider with the latest observed usage.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 ForEach(supportedProviders) { id in
                     ProviderSettingsSection(provider: usage(for: id), id: id)
                 }
@@ -571,6 +585,24 @@ private struct SettingsView: View {
 
     private func usage(for id: ProviderID) -> ProviderUsage? {
         controller.snapshot.providers.first { $0.id == id }
+    }
+
+    private var providerWidgetModes: [ProviderWidgetMode] {
+        let connected = controller.snapshot.availableProviders.map(\.id)
+        return ProviderWidgetMode.allCases.filter { mode in
+            mode == .automatic || mode.providerID.map(connected.contains) == true
+        }
+    }
+
+    private var providerWidgetMode: Binding<ProviderWidgetMode> {
+        Binding(
+            get: { UsagePreferences.live?.providerWidgetMode ?? .automatic },
+            set: { mode in
+                guard UsagePreferences.live?.setProviderWidgetMode(mode) == true else { return }
+                preferenceRevision += 1
+                WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.provider)
+            }
+        )
     }
 }
 

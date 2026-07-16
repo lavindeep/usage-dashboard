@@ -25,6 +25,7 @@ final class UsageController {
     private(set) var isRefreshing = false
 
     @ObservationIgnored private let store: UsageStore?
+    @ObservationIgnored private let preferences: UsagePreferences?
     @ObservationIgnored private let clock: @MainActor @Sendable () -> Date
     @ObservationIgnored private let claudeFetch: Fetch
     @ObservationIgnored private let codexFetch: Fetch
@@ -54,6 +55,7 @@ final class UsageController {
         let cursor = CursorStatusProvider()
         self.snapshot = initial
         self.store = store
+        self.preferences = .live
         self.clock = { .now }
         self.claudeFetch = { await claude.fetch(at: $0) }
         self.codexFetch = { await codex.fetch(at: $0) }
@@ -67,6 +69,7 @@ final class UsageController {
     internal init(
         initialSnapshot: UsageSnapshot,
         store: UsageStore?,
+        preferences: UsagePreferences?,
         clock: @escaping @MainActor @Sendable () -> Date,
         claudeFetch: @escaping Fetch,
         codexFetch: @escaping Fetch,
@@ -77,6 +80,7 @@ final class UsageController {
     ) {
         snapshot = initialSnapshot
         self.store = store
+        self.preferences = preferences
         self.clock = clock
         self.claudeFetch = claudeFetch
         self.codexFetch = codexFetch
@@ -214,11 +218,20 @@ final class UsageController {
         let next = providers == snapshot.providers
             ? snapshot
             : UsageSnapshot(updatedAt: now, providers: providers)
+        var selectionChanged = false
+        if let active = ProviderActivity.latest(previous: snapshot, current: next) {
+            selectionChanged = preferences?.setLastActiveProvider(active) == true
+        }
+        if let pinned = preferences?.providerWidgetMode.providerID,
+           !next.availableProviders.contains(where: { $0.id == pinned }) {
+            selectionChanged = preferences?.setProviderWidgetMode(.automatic) == true || selectionChanged
+        }
         snapshot = next
 
-        guard let store, let changed = try? store.save(next), changed else { return }
+        let snapshotChanged = if let store { (try? store.save(next)) == true } else { false }
+        guard snapshotChanged || selectionChanged else { return }
         reload(WidgetKind.provider)
-        reload(WidgetKind.all)
+        if snapshotChanged { reload(WidgetKind.all) }
     }
 
     private nonisolated static func fetch(
