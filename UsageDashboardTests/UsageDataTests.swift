@@ -51,6 +51,57 @@ struct UsageDataTests {
     }
 
     @Test
+    func activityUsesOnlyDecreasedMatchingMainLimitsAndChoosesLargestDrop() {
+        let previous = snapshot([
+            providerUsage(.claude, limits: [limit("claude-main", .fiveHour, 70)]),
+            providerUsage(.codex, limits: [limit("codex-main", .fiveHour, 80)])
+        ])
+        let claudeChanged = snapshot([
+            providerUsage(.claude, limits: [limit("claude-main", .fiveHour, 60)]),
+            providerUsage(.codex, limits: [limit("codex-main", .fiveHour, 80)])
+        ])
+        let resetOnly = snapshot([
+            providerUsage(.claude, limits: [limit("claude-main", .fiveHour, 100)]),
+            providerUsage(.codex, limits: [limit("codex-main", .fiveHour, 80)])
+        ])
+        let changedLimitID = snapshot([
+            providerUsage(.claude, limits: [limit("new-main", .fiveHour, 60)]),
+            providerUsage(.codex, limits: [limit("codex-main", .fiveHour, 80)])
+        ])
+        let bothChanged = snapshot([
+            providerUsage(.claude, limits: [limit("claude-main", .fiveHour, 65)]),
+            providerUsage(.codex, limits: [limit("codex-main", .fiveHour, 60)])
+        ])
+
+        #expect(ProviderActivity.latest(previous: previous, current: claudeChanged) == .claude)
+        #expect(ProviderActivity.latest(previous: previous, current: resetOnly) == nil)
+        #expect(ProviderActivity.latest(previous: previous, current: changedLimitID) == nil)
+        #expect(ProviderActivity.latest(previous: previous, current: bothChanged) == .codex)
+    }
+
+    @Test
+    func providerWidgetPreferencesDefaultRejectMalformedValuesAndReportChanges() throws {
+        let suite = "UsageDataTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UsagePreferences(defaults: defaults)
+
+        #expect(preferences.providerWidgetMode == .automatic)
+        #expect(preferences.lastActiveProvider == nil)
+        #expect(preferences.setProviderWidgetMode(.codex))
+        #expect(!preferences.setProviderWidgetMode(.codex))
+        #expect(preferences.providerWidgetMode == .codex)
+        #expect(preferences.setLastActiveProvider(.claude))
+        #expect(!preferences.setLastActiveProvider(.claude))
+        #expect(preferences.lastActiveProvider == .claude)
+
+        defaults.set("broken", forKey: "providerWidgetMode")
+        defaults.set(ProviderID.cursor.rawValue, forKey: "lastActiveProvider")
+        #expect(preferences.providerWidgetMode == .automatic)
+        #expect(preferences.lastActiveProvider == nil)
+    }
+
+    @Test
     func storeRoundTripsUnixDatesDetectsChangesAndSerializesOnlyAllowedKeys() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -142,5 +193,9 @@ struct UsageDataTests {
             updatedAt: date,
             staleSince: nil
         )
+    }
+
+    private func snapshot(_ providers: [ProviderUsage]) -> UsageSnapshot {
+        UsageSnapshot(updatedAt: date, providers: providers)
     }
 }

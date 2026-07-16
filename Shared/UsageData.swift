@@ -29,6 +29,24 @@ enum ProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum ProviderWidgetMode: String, CaseIterable, Identifiable, Sendable {
+    case automatic, claude, codex
+
+    var id: Self { self }
+
+    var providerID: ProviderID? {
+        switch self {
+        case .automatic: nil
+        case .claude: .claude
+        case .codex: .codex
+        }
+    }
+
+    var title: String {
+        providerID?.displayName ?? "Automatic"
+    }
+}
+
 struct LimitBucket: Codable, Equatable, Identifiable, Sendable {
     enum Kind: String, Codable, Sendable {
         case fiveHour, weekly, monthly, auto, model, extraUsage, other
@@ -86,6 +104,25 @@ struct UsageSnapshot: Codable, Equatable, Sendable {
     }
 }
 
+enum ProviderActivity {
+    static func latest(previous: UsageSnapshot, current: UsageSnapshot) -> ProviderID? {
+        let prior = Dictionary(uniqueKeysWithValues: previous.availableProviders.map { ($0.id, $0) })
+        return current.availableProviders.compactMap { provider -> (id: ProviderID, drop: Double)? in
+            guard provider.id == .claude || provider.id == .codex,
+                  let old = prior[provider.id],
+                  let before = old.mainLimit,
+                  let after = provider.mainLimit,
+                  before.id == after.id,
+                  let oldRemaining = before.displayedRemaining,
+                  let newRemaining = after.displayedRemaining,
+                  newRemaining < oldRemaining
+            else { return nil }
+            return (provider.id, oldRemaining - newRemaining)
+        }
+        .max { $0.drop < $1.drop }?.id
+    }
+}
+
 enum WidgetProviderLayout: Equatable, Sendable {
     case skeleton
     case single(ProviderID)
@@ -100,6 +137,24 @@ enum WidgetPresentation {
     static func configuredProvider(_ id: ProviderID?, in snapshot: UsageSnapshot?) -> ProviderUsage? {
         guard let id else { return nil }
         return snapshot?.availableProviders.first { $0.id == id }
+    }
+
+    static func provider(
+        mode: ProviderWidgetMode,
+        lastActive: ProviderID?,
+        in snapshot: UsageSnapshot?
+    ) -> ProviderUsage? {
+        let available = snapshot?.availableProviders.filter { $0.id == .claude || $0.id == .codex } ?? []
+        guard available.count > 1 else { return available.first }
+        if let pinned = mode.providerID,
+           let provider = available.first(where: { $0.id == pinned }) {
+            return provider
+        }
+        if let lastActive,
+           let provider = available.first(where: { $0.id == lastActive }) {
+            return provider
+        }
+        return available.first
     }
 
     static func layout(in snapshot: UsageSnapshot?) -> WidgetProviderLayout {
@@ -178,6 +233,37 @@ struct UsagePreferences {
 
     static var live: UsagePreferences? {
         UserDefaults(suiteName: appGroupID).map(UsagePreferences.init(defaults:))
+    }
+
+    var providerWidgetMode: ProviderWidgetMode {
+        ProviderWidgetMode(rawValue: defaults.string(forKey: "providerWidgetMode") ?? "") ?? .automatic
+    }
+
+    @discardableResult
+    func setProviderWidgetMode(_ mode: ProviderWidgetMode) -> Bool {
+        guard providerWidgetMode != mode else { return false }
+        defaults.set(mode.rawValue, forKey: "providerWidgetMode")
+        return true
+    }
+
+    var lastActiveProvider: ProviderID? {
+        guard let value = defaults.string(forKey: "lastActiveProvider"),
+              let provider = ProviderID(rawValue: value),
+              provider == .claude || provider == .codex
+        else { return nil }
+        return provider
+    }
+
+    @discardableResult
+    func setLastActiveProvider(_ provider: ProviderID?) -> Bool {
+        let provider = provider.flatMap { $0 == .claude || $0 == .codex ? $0 : nil }
+        guard lastActiveProvider != provider else { return false }
+        if let provider {
+            defaults.set(provider.rawValue, forKey: "lastActiveProvider")
+        } else {
+            defaults.removeObject(forKey: "lastActiveProvider")
+        }
+        return true
     }
 
     func colorHex(for provider: ProviderID) -> String {

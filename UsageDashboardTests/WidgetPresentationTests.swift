@@ -32,6 +32,20 @@ struct WidgetPresentationTests {
     }
 
     @Test
+    func providerSelectionSupportsAutomaticManualSingleAndNoProviderStates() {
+        let both = snapshot([.claude, .codex])
+        let claudeOnly = snapshot([.claude])
+        let empty = snapshot([])
+
+        #expect(WidgetPresentation.provider(mode: .automatic, lastActive: .codex, in: both)?.id == .codex)
+        #expect(WidgetPresentation.provider(mode: .claude, lastActive: .codex, in: both)?.id == .claude)
+        #expect(WidgetPresentation.provider(mode: .automatic, lastActive: nil, in: both)?.id == .claude)
+        #expect(WidgetPresentation.provider(mode: .automatic, lastActive: .codex, in: claudeOnly)?.id == .claude)
+        #expect(WidgetPresentation.provider(mode: .codex, lastActive: nil, in: claudeOnly)?.id == .claude)
+        #expect(WidgetPresentation.provider(mode: .automatic, lastActive: nil, in: empty) == nil)
+    }
+
+    @Test
     func timelinePlanUsesOnlyTheEarliestFutureResetInsideTheRegularRefreshWindow() {
         let earlyReset = date.addingTimeInterval(120)
         let plan = WidgetTimeline.plan(
