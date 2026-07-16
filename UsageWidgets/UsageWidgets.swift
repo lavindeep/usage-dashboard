@@ -1,4 +1,3 @@
-import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -49,84 +48,40 @@ private enum WidgetSnapshot {
     }
 }
 
-private struct ProviderEntity: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Provider"
-    static let defaultQuery = ProviderEntityQuery()
-
-    let id: String
-
-    init(_ providerID: ProviderID) {
-        id = providerID.rawValue
-    }
-
-    var providerID: ProviderID? { ProviderID(rawValue: id) }
-
-    var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(providerID?.displayName ?? id)")
-    }
-}
-
-private struct ProviderEntityQuery: EntityQuery {
-    func entities(for identifiers: [String]) async throws -> [ProviderEntity] {
-        identifiers.compactMap(ProviderID.init(rawValue:)).map(ProviderEntity.init)
-    }
-
-    func suggestedEntities() async throws -> [ProviderEntity] {
-        WidgetPresentation.suggestionIDs(in: WidgetSnapshot.load()).map(ProviderEntity.init)
-    }
-}
-
-private struct ProviderConfigurationIntent: WidgetConfigurationIntent {
-    static let title: LocalizedStringResource = "Provider Usage"
-    static let description = IntentDescription("Choose a connected provider to display.")
-
-    @Parameter(title: "Provider")
-    var provider: ProviderEntity?
-
-    init() {}
-
-    init(provider: ProviderEntity) {
-        self.provider = provider
-    }
-}
-
-private struct ProviderTimelineProvider: AppIntentTimelineProvider {
+private struct ProviderTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> UsageEntry {
         UsageEntry(date: .now, snapshot: WidgetSnapshot.placeholder(at: .now), providerID: .claude)
     }
 
-    func snapshot(for configuration: ProviderConfigurationIntent, in context: Context) async -> UsageEntry {
-        entry(for: configuration, date: .now)
-    }
-
-    func timeline(for configuration: ProviderConfigurationIntent, in context: Context) async -> Timeline<UsageEntry> {
+    func getSnapshot(in context: Context, completion: @escaping @Sendable (UsageEntry) -> Void) {
         let date = Date.now
         let snapshot = WidgetSnapshot.load()
-        let providerID = configuration.provider?.providerID
-        let resetDates = WidgetPresentation.configuredProvider(providerID, in: snapshot)?
-            .mainLimit?.resetsAt.map { [$0] } ?? []
-        return WidgetSnapshot.timeline(
+        completion(entry(at: date, snapshot: snapshot))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<UsageEntry>) -> Void) {
+        let date = Date.now
+        let snapshot = WidgetSnapshot.load()
+        let provider = selectedProvider(in: snapshot)
+        let resetDates = provider?.mainLimit?.resetsAt.map { [$0] } ?? []
+        completion(WidgetSnapshot.timeline(
             startingAt: date,
             snapshot: snapshot,
-            providerID: providerID,
+            providerID: provider?.id,
             resetDates: resetDates
-        )
+        ))
     }
 
-    func recommendations() -> [AppIntentRecommendation<ProviderConfigurationIntent>] {
-        WidgetPresentation.suggestionIDs(in: WidgetSnapshot.load()).map { providerID in
-            AppIntentRecommendation(
-                intent: ProviderConfigurationIntent(provider: ProviderEntity(providerID)),
-                description: providerID.displayName
-            )
-        }
+    private func entry(at date: Date, snapshot: UsageSnapshot?) -> UsageEntry {
+        UsageEntry(date: date, snapshot: snapshot, providerID: selectedProvider(in: snapshot)?.id)
     }
 
-    private func entry(for configuration: ProviderConfigurationIntent, date: Date) -> UsageEntry {
-        UsageEntry(
-            date: date,
-            snapshot: WidgetSnapshot.load(),
-            providerID: configuration.provider?.providerID
+    private func selectedProvider(in snapshot: UsageSnapshot?) -> ProviderUsage? {
+        let preferences = UsagePreferences.live
+        return WidgetPresentation.provider(
+            mode: preferences?.providerWidgetMode ?? .automatic,
+            lastActive: preferences?.lastActiveProvider,
+            in: snapshot
         )
     }
 }
@@ -445,7 +400,7 @@ private struct ProviderUsageWidget: Widget {
     let kind = WidgetKind.provider
 
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: kind, intent: ProviderConfigurationIntent.self, provider: ProviderTimelineProvider()) {
+        StaticConfiguration(kind: kind, provider: ProviderTimelineProvider()) {
             ProviderUsageView(entry: $0)
         }
         .configurationDisplayName("Provider Usage")

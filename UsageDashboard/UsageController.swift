@@ -6,7 +6,7 @@ import WidgetKit
 
 @MainActor
 enum WidgetMigration {
-    static let currentVersion = 2
+    static let currentVersion = 3
     static let storageKey = "widgetSchemaVersion"
 
     static func run(defaults: UserDefaults = .standard, reload: () -> Void) {

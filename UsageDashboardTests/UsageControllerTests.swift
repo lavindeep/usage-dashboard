@@ -129,16 +129,16 @@ struct UsageControllerTests {
         #expect(reloads.kinds.isEmpty)
 
         for expectedKinds in [
-            ["ProviderUsage.v2", "AllUsage.v2"],
-            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2"],
-            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2"],
-            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2",
-             "ProviderUsage.v2", "AllUsage.v2"],
-            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2",
-             "ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2"],
-            ["ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2",
-             "ProviderUsage.v2", "AllUsage.v2", "ProviderUsage.v2", "AllUsage.v2",
-             "ProviderUsage.v2", "AllUsage.v2"]
+            ["ProviderUsage.v3", "AllUsage.v2"],
+            ["ProviderUsage.v3", "AllUsage.v2", "ProviderUsage.v3", "AllUsage.v2"],
+            ["ProviderUsage.v3", "AllUsage.v2", "ProviderUsage.v3", "AllUsage.v2"],
+            ["ProviderUsage.v3", "AllUsage.v2", "ProviderUsage.v3", "AllUsage.v2",
+             "ProviderUsage.v3", "AllUsage.v2"],
+            ["ProviderUsage.v3", "AllUsage.v2", "ProviderUsage.v3", "AllUsage.v2",
+             "ProviderUsage.v3", "AllUsage.v2", "ProviderUsage.v3", "AllUsage.v2"],
+            ["ProviderUsage.v3", "AllUsage.v2", "ProviderUsage.v3", "AllUsage.v2",
+             "ProviderUsage.v3", "AllUsage.v2", "ProviderUsage.v3", "AllUsage.v2",
+             "ProviderUsage.v3", "AllUsage.v2"]
         ] {
             await controller.refresh()
             #expect(reloads.kinds == expectedKinds)
@@ -158,6 +158,7 @@ struct UsageControllerTests {
         WidgetMigration.run(defaults: defaults) { reloadCount += 1 }
         WidgetMigration.run(defaults: defaults) { reloadCount += 1 }
 
+        #expect(WidgetMigration.currentVersion == 3)
         #expect(reloadCount == 1)
         #expect(defaults.integer(forKey: WidgetMigration.storageKey) == WidgetMigration.currentVersion)
     }
